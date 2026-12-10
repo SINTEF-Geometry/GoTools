@@ -62,7 +62,7 @@
 #include "GoTools/geometry/Utils.h"
 
 //#define DEBUG
-#define DEBUG2
+//#define DEBUG2
 
 using std::vector;
 using std::istream;
