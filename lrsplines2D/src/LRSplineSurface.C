@@ -1328,12 +1328,12 @@ void LRSplineSurface::raiseOrder(int raise_u, int raise_v)
 	    other->coefTimesGamma() += elevated_bspl[ki]->coefTimesGamma();
 	  }
       }
-    
     vector<LRBSpline2D*> elevated_bspl2(tmp_set.begin(), tmp_set.end());
+#ifdef DEBUG2
     std::ofstream of2("elevated_bsplines2.txt");
     for (size_t ki=0; ki<elevated_bspl2.size(); ++ki)
       elevated_bspl2[ki]->write(of2);
-
+#endif
 
     //ElementMap emap = construct_element_map_(mesh, bsplines2D);
 
