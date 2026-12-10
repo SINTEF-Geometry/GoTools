@@ -154,6 +154,16 @@ Mesh2D::Mesh2D(std::istream& is) {read(is); }
   }
   
 // =============================================================================
+  Mesh2D::Mesh2D(const Mesh2D& mesh)
+// =============================================================================
+  {
+    knotvals_x_ = mesh.knotvals_x_;
+    knotvals_y_ = mesh.knotvals_y_;
+    mrects_x_ = mesh.mrects_x_;
+    mrects_y_ = mesh.mrects_y_;
+  }
+  
+// =============================================================================
 void Mesh2D::write(std::ostream& os) const
 // =============================================================================
 {
@@ -326,6 +336,23 @@ int Mesh2D::extent(Direction2D d, int ix, int start, int mult) const
   assert(mrvec_is_correct(mr));
   return
     true;
+}
+
+// =============================================================================
+  void Mesh2D::increaseMultiplicity(Direction2D d, int raise)
+// =============================================================================
+{
+  if (raise <= 0)
+    return;
+
+  int num = numDistinctKnots(d);
+  for (int ix=0; ix < num; ++ix)
+    {
+      auto& mvec = select_meshvec_(d, ix);
+      for (auto i = mvec.begin(); i != mvec.end(); ++i)
+	if (i->mult > 0)
+	  i->mult += raise;
+    }
 }
 
 // =============================================================================

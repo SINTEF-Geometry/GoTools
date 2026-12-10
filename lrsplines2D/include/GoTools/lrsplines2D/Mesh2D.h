@@ -50,6 +50,7 @@
 #include "GoTools/lrsplines2D/MeshLR.h"
 #include "GoTools/lrsplines2D/Mesh2DIterator.h"
 #include "GoTools/lrsplines2D/IndexMesh2DIterator.h"
+//#include "GoTools/lrsplines2D/LRSplineSurface.h"
 
 namespace Go
 {
@@ -64,6 +65,8 @@ GPos() : ix(-1), mult(-1) {}
   int ix; 
   int mult;
 };  
+
+class LRSplineSurface;
 
   /// LR Mesh corresponding to an LR surface describing the box partition of the
   /// surface domain
@@ -96,6 +99,8 @@ public:
   Mesh2D(const std::vector<double>& xknots, const std::vector<double>& yknots,
 	 const std::vector<std::vector<int> >& mrvecx,
 	 const std::vector<std::vector<int> >& mrvecy);
+
+  Mesh2D(const Mesh2D& mesh);
   
    /// Read the mesh from a stream
   virtual void read(std::istream& is);        
@@ -272,6 +277,10 @@ public:
   /// \param end  the index to the one-past-end of the last consecutive meshrectangle along the line
   void incrementMult(Direction2D d, int ix, int start, int end, int mult);
 
+  /// Increase the multiplicity of all knot lines in a given parameter directions.
+  /// Used in degree elevevation
+  void increaseMultiplicity(Direction2D d, int raise);
+  
   /// Insert a line with X (or Y) fixed at 'kval', and with the
   /// indicated multiplicity.  NB, 'kval' should be different from
   /// any knot values already in the vector (otherwise it would not be
@@ -297,7 +306,7 @@ public:
   // Remove meshlines with zero multiplicity throughout.  Return value is number
   // of meshlines removed.
   int removeUnusedLines(Direction2D d); 
-  
+
  private:
 
   // --------------------
@@ -339,6 +348,8 @@ public:
   
   template<typename Iterator>
   static std::vector<int> compactify_ixvec_(Iterator kvec_start, Iterator kvec_end, std::vector<int>& m);
+
+
   
 }; // end class Mesh2D
 

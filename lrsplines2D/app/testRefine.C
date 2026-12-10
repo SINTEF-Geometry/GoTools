@@ -52,17 +52,21 @@
 #include <string.h>
 
 using namespace Go;
+using std::vector;
 
 int main(int argc, char *argv[])
 {
-  if (argc != 4) {
-    std::cout << "Usage: lrspline_in (.g2) refinement_in lrspline_out.g2 " << std::endl;
+  if (argc != 4 && argc != 5) {
+    std::cout << "Usage: lrspline_in (.g2) refinement_in lrspline_out.g2 (num sample)" << std::endl;
     return -1;
   }
 
   std::ifstream filein(argv[1]);
   std::ifstream filein2(argv[2]);
   std::ofstream fileout(argv[3]);
+  int numsample = 0;
+  if (argc == 5)
+    numsample = atoi(argv[4]);
 
   // Create the default factory
   GoTools::init();
@@ -114,6 +118,51 @@ int main(int argc, char *argv[])
   // LineCloud lines2 = tmp2->getElementBds();
   // lines2.writeStandardHeader(fileout);
   // lines2.write(fileout);
+
+  double umin = lrsf->startparam_u();
+  double umax = lrsf->endparam_u();
+  double vmin = lrsf->startparam_v();
+  double vmax = lrsf->endparam_v();
+  double udel = (umax - umin)/(double)(numsample-1);
+  double vdel = (vmax - vmin)/(double)(numsample-1);
+  vector<Point> pts1;
+  if (numsample > 0)
+    {
+      pts1.resize(numsample*numsample);
+      double upar=umin, vpar=vmin;
+      for (int kb=0; kb<numsample; ++kb, vpar+=vdel)
+	{
+	  vpar = std::min(vpar, vmax);
+	  upar = umin;
+	  for (int ka=0; ka<numsample; ++ka, upar+=udel)
+	    {
+	      upar = std::min(upar, umax);
+	      pts1[kb*numsample+ka] = lrsf->ParamSurface::point(upar, vpar);
+	    }
+	}
+    }
+
+  std::cout << "Pre refine" << std::endl;
+    for (auto elem=lrsf->elementsBegin(); elem!=lrsf->elementsEnd(); ++elem)
+      {
+	double umin = (*elem).second->umin();
+	double umax = (*elem).second->umax();
+	double vmin = (*elem).second->vmin();
+	double vmax = (*elem).second->vmax();
+	double upar = 0.5*(umin+umax);
+	double vpar = 0.5*(vmin+vmax);
+	vector<LRBSpline2D*> supp = (*elem).second->getSupport();
+	double val = 0.0;
+	for (size_t ki=0; ki<supp.size(); ++ki)
+	  {
+	    double bval = supp[ki]->evalBasisFunc(upar, vpar);
+	    double gamma = supp[ki]->gamma();
+	    val += (gamma*bval);
+	  }
+
+	if (fabs(1.0-val) > 1.0e-9)
+	  std::cout << upar << " " << vpar << " " << val << std::endl;
+      }
   
   int nmb_refs;
   filein2 >> nmb_refs;
@@ -130,14 +179,61 @@ int main(int argc, char *argv[])
       filein2 >> mult;
       //lrsf->refine((dir==0) ? XFIXED : YFIXED, parval, start, end, mult);
       std::cout << "Iteration no. " << ki << std::endl;
-      lrsf->refine((dir==0) ? XFIXED : YFIXED, parval, start, end, mult, true);
-
-      puts("Writing lr-spline to file.");
-      if (lrsf->dimension() == 1)
-	lrsf->to3D();
-      lrsf->writeStandardHeader(fileout);
-      lrsf->write(fileout);
-      fileout << std::endl;
+      lrsf->refine((dir==0) ? XFIXED : YFIXED, parval, start, end, mult, false);
     }
+  
+  puts("Writing lr-spline to file.");
+  lrsf->writeStandardHeader(fileout);
+  lrsf->write(fileout);
+  fileout << std::endl;
+
+  if (numsample > 0)
+    {
+      double maxdist=0.0, avdist=0.0;
+      vector<Point> pts2(numsample*numsample);
+      double upar=umin, vpar=vmin;
+      for (int kb=0; kb<numsample; ++kb, vpar+=vdel)
+	{
+	  vpar = std::min(vpar, vmax);
+	  upar = umin;
+	  for (int ka=0; ka<numsample; ++ka, upar+=udel)
+	    {
+	      upar = std::min(upar, umax);
+	      pts2[kb*numsample+ka] = lrsf->ParamSurface::point(upar, vpar);
+	      double ptdist = pts2[kb*numsample+ka].dist(pts1[kb*numsample+ka]);
+	      if (ptdist > 0.01)
+		{
+		  std::cout << upar << " " << vpar << " " << ptdist << std::endl;
+		  std::cout << pts1[kb*numsample+ka] << " " << pts2[kb*numsample+ka] << std::endl;
+		}
+	      maxdist = std::max(maxdist, ptdist);
+	      avdist += ptdist;
+	    }
+	}
+      avdist /= (double)(numsample*numsample);
+      std::cout << "maxdist surf = " << maxdist << ", avdist = " << avdist << std::endl;
+    }
+
+  std::cout << "Post refine" << std::endl;
+    for (auto elem=lrsf->elementsBegin(); elem!=lrsf->elementsEnd(); ++elem)
+      {
+	double umin = (*elem).second->umin();
+	double umax = (*elem).second->umax();
+	double vmin = (*elem).second->vmin();
+	double vmax = (*elem).second->vmax();
+	double upar = 0.5*(umin+umax);
+	double vpar = 0.5*(vmin+vmax);
+	vector<LRBSpline2D*> supp = (*elem).second->getSupport();
+	double val = 0.0;
+	for (size_t ki=0; ki<supp.size(); ++ki)
+	  {
+	    double bval = supp[ki]->evalBasisFunc(upar, vpar);
+	    double gamma = supp[ki]->gamma();
+	    val += (gamma*bval);
+	  }
+
+	if (fabs(1.0-val) > 1.0e-9)
+	  std::cout << upar << " " << vpar << " " << val << std::endl;
+      }
   return 0;
 }

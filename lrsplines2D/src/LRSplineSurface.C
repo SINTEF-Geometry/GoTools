@@ -62,6 +62,7 @@
 #include "GoTools/geometry/Utils.h"
 
 //#define DEBUG
+#define DEBUG2
 
 using std::vector;
 using std::istream;
@@ -480,19 +481,21 @@ SplineSurface* LRSplineSurface::asSplineSurface()
   // Coefficients
   int num_u = (int)knotsu.size() - deg_u - 1;
   int num_v = (int)knotsv.size() - deg_v - 1;
+
   
   vector<double> coefs;
   for (LRSplineSurface::BSplineMap::const_iterator it=surf->basisFunctionsBegin();
        it != surf->basisFunctionsEnd(); ++it)
     {
       Point cf = it->second->Coef();
-      coefs.insert(coefs.end(), cf.begin(), cf.end());
       if (rational_)
 	{
 	  double wgt = it->second->weight();
-	  coefs.push_back(wgt);
+ 	  coefs.push_back(wgt);
 	}
-    }
+      else
+	coefs.insert(coefs.end(), cf.begin(), cf.end());
+     }
 
   // Make spline surface
   SplineSurface *splsf = new SplineSurface(num_u, num_v, deg_u+1, deg_v+1,
@@ -949,16 +952,14 @@ void LRSplineSurface::refine(Direction2D d, double fixed_val, double start,
 	// if (iu2 < (int)bsplinesuni1_.size()-1)
 	//   ++iu2;
 	// LRSplineUtils::split_univariate(bsplinesuni1_, iu1, iu2, fixed_ix);
-	LRSplineUtils::split_univariate(bsplinesuni1_, last_ix, fixed_ix, 
-					(absolute) ? mult : 1);
+	LRSplineUtils::split_univariate(bsplinesuni1_, last_ix, fixed_ix, mult, absolute);
       }
     else
       {
 	// if (iv2 < (int)bsplinesuni2_.size()-1)
 	//   ++iv2;
 	// LRSplineUtils::split_univariate(bsplinesuni2_, iv1, iv2, fixed_ix);
-	LRSplineUtils::split_univariate(bsplinesuni2_, last_ix, fixed_ix, 
-					(absolute) ? mult : 1);
+	LRSplineUtils::split_univariate(bsplinesuni2_, last_ix, fixed_ix, mult, absolute);
        }
 
     // for (size_t ki=1; ki<bsplinesuni1_.size(); ++ki)
@@ -1208,6 +1209,180 @@ void LRSplineSurface::refine(Direction2D d, double fixed_val, double start,
     return (r1.kval < r2.kval);
   }
 
+
+//==============================================================================
+void LRSplineSurface::raiseOrder(int raise_u, int raise_v)
+//==============================================================================
+  {
+    // Increment mesh multiplicity and univariate B-splines.
+    // NB! Must NOT be done unless dependent
+    // structures are adapted accordingly
+    Mesh2D mesh(mesh_);
+    
+    vector<BSplineUniLR*> bsplines_u, bsplines_v;
+    vector<std::unique_ptr<BSplineUniLR> > uni1, uni2;
+    int ix1 = 0, ix2 = 0;
+    if (raise_u > 0)
+      {
+	mesh.increaseMultiplicity(XFIXED, raise_u);
+	for (size_t ki=0; ki<bsplinesuni1_.size(); ++ki)
+	  bsplinesuni1_[ki]->elevatedBsplines(raise_u, &mesh, bsplines_u);
+	for (size_t ki=0; ki<bsplines_u.size(); ++ki)
+	  BSplineUniUtils::insert_univariate(uni1, bsplines_u[ki], ix1);
+      }
+    else
+      {
+	for (size_t ki=0; ki<bsplinesuni1_.size(); ++ki)
+	  {
+	    BSplineUniLR *bspl = new BSplineUniLR(*bsplinesuni1_[ki]);
+	    bspl->setMesh(&mesh);
+	    BSplineUniUtils::insert_univariate(uni1, bspl, ix1);
+	  }
+      }
+    
+    if (raise_v > 0)
+      {
+	mesh.increaseMultiplicity(YFIXED, raise_v);
+	for (size_t ki=0; ki<bsplinesuni2_.size(); ++ki)
+	  bsplinesuni2_[ki]->elevatedBsplines(raise_v, &mesh, bsplines_v);
+	for (size_t ki=0; ki<bsplines_v.size(); ++ki)
+	  BSplineUniUtils::insert_univariate(uni2, bsplines_v[ki], ix2);
+     }
+    else
+      {
+	for (size_t ki=0; ki<bsplinesuni2_.size(); ++ki)
+	  {
+	    BSplineUniLR *bspl = new BSplineUniLR(*bsplinesuni2_[ki]);
+	    bspl->setMesh(&mesh);
+	    BSplineUniUtils::insert_univariate(uni2, bspl, ix2);
+	  }
+      }
+
+    vector<LRBSpline2D*> elevated_bspl;
+    int kr = 0;
+    for (auto b_it = bsplines_.begin(); b_it != bsplines_.end(); ++b_it, ++kr) 
+      {
+	LRBSpline2D* tmp = b_it->second.get();
+	LRBSpline2DUtils::elevatedBSplines(*tmp, raise_u, raise_v,
+					   uni1, uni2, &mesh,
+					   elevated_bspl);
+      }
+#ifdef DEBUG2
+     std::ofstream of0("elevated_bsplines0.txt");
+    for (size_t ki=0; ki<elevated_bspl.size(); ++ki)
+      elevated_bspl[ki]->write(of0);
+    
+    std::cout << "Num Bsplines 0: " << elevated_bspl.size() << std::endl;
+#endif
+   
+   // Ensure minimal span for all b-splines
+    int innermult1 = mesh.largestInnerMult(XFIXED);
+    int innermult2 = mesh.largestInnerMult(YFIXED);
+    for (size_t ki=0; ki<elevated_bspl.size();)
+      {
+	LRBSpline2D* b1;
+	LRBSpline2D* b2;
+	bool split = LRBSpline2DUtils::try_split_once(*elevated_bspl[ki], mesh,
+						      innermult1, innermult2,
+						      uni1, uni2, b1, b2);
+	if (split)
+	  {
+	    elevated_bspl[ki] = b1;
+	    elevated_bspl.push_back(b2);
+	  }
+	else
+	  ++ki;
+      }
+#ifdef DEBUG2
+    std::ofstream of("elevated_bsplines.txt");
+    for (size_t ki=0; ki<elevated_bspl.size(); ++ki)
+      elevated_bspl[ki]->write(of);
+    std::cout << "Num Bsplines 1: " << elevated_bspl.size() << std::endl;
+#endif
+   
+    std::set<LRBSpline2D*, LRSplineUtils::support_compare> tmp_set;
+    for (size_t ki=0; ki<elevated_bspl.size(); ++ki)
+      {
+	auto it = tmp_set.find(elevated_bspl[ki]);
+	if (it == tmp_set.end())
+	  tmp_set.insert(elevated_bspl[ki]);
+	else
+	  {
+	    LRBSpline2D* other = (*it);
+	    bool rat = elevated_bspl[ki]->rational();
+	    if (rat)
+	      {
+		// We must alter the weight of the second basis function to match that
+		// of our reference.
+		double b_w = elevated_bspl[ki]->weight();
+		double it_w = other->weight();
+		double weight = b_w + it_w;
+		// We must rescale the coefs to reflect the change in weight.
+		elevated_bspl[ki]->coefTimesGamma() *= b_w/weight; 
+		other->coefTimesGamma() *= it_w/weight;
+		elevated_bspl[ki]->weight() = (*it)->weight() = weight;
+	      }
+	    
+	    // combine the new b-spline with the function already present
+	    other->gamma() += elevated_bspl[ki]->gamma();
+	    other->coefTimesGamma() += elevated_bspl[ki]->coefTimesGamma();
+	  }
+      }
+    
+    vector<LRBSpline2D*> elevated_bspl2(tmp_set.begin(), tmp_set.end());
+    std::ofstream of2("elevated_bsplines2.txt");
+    for (size_t ki=0; ki<elevated_bspl2.size(); ++ki)
+      elevated_bspl2[ki]->write(of2);
+
+
+    //ElementMap emap = construct_element_map_(mesh, bsplines2D);
+
+    std::swap(mesh_, mesh);
+    BSplineMap bsplines2D;
+    for (size_t ki=0; ki<elevated_bspl2.size(); ++ki)
+      {
+	BSKey bs_key = generate_key(*elevated_bspl2[ki]);
+	bsplines2D.insert(std::pair<LRSplineSurface::BSKey, unique_ptr<LRBSpline2D> >(bs_key, unique_ptr<LRBSpline2D>(std::move(elevated_bspl2[ki]))));
+      }
+    bsplines_ = std::move(bsplines2D);
+
+    bsplinesuni1_ = std::move(uni1);
+    for (size_t ki=0; ki<bsplinesuni1_.size(); ++ki)
+      bsplinesuni1_[ki]->setMesh(&mesh_);
+    bsplinesuni2_ = std::move(uni2);
+     for (size_t ki=0; ki<bsplinesuni2_.size(); ++ki)
+      bsplinesuni2_[ki]->setMesh(&mesh_);
+
+    curr_element_ = NULL;
+    emap_.clear();
+    emap_ = construct_element_map_(mesh_, bsplines_);
+
+#ifdef DEBUG2
+    for (auto elem=emap_.begin(); elem!=emap_.end(); ++elem)
+      {
+	double umin = (*elem).second->umin();
+	double umax = (*elem).second->umax();
+	double vmin = (*elem).second->vmin();
+	double vmax = (*elem).second->vmax();
+	double upar = 0.5*(umin+umax);
+	double vpar = 0.5*(vmin+vmax);
+	vector<LRBSpline2D*> supp = (*elem).second->getSupport();
+	double val = 0.0;
+	for (size_t ki=0; ki<supp.size(); ++ki)
+	  {
+	    double bval = supp[ki]->evalBasisFunc(upar, vpar);
+	    double gamma = supp[ki]->gamma();
+	    val += (gamma*bval);
+	  }
+
+	if (fabs(1.0-val) > 1.0e-9)
+	  std::cout << upar << " " << vpar << " " << val << std::endl;
+      }
+#endif
+    
+    setNestLevel();
+    int stop_break = 1;
+  }
 
 //==============================================================================
   void LRSplineSurface::setNestLevel()
@@ -3149,7 +3324,7 @@ double LRSplineSurface::endparam_v() const
 	++iter2;
       }
     std::swap(emap_, emap);
-
+    curr_element_ = NULL;
   }
 
   //===========================================================================
@@ -3161,6 +3336,9 @@ double LRSplineSurface::endparam_v() const
     // We reverse the mesh grid (in the given direction).
     // It is important that this is performed first since we update keys
     // based on these values.
+    double mmax_u = mesh_.maxParam(XFIXED);
+    double mmax_v = mesh_.maxParam(YFIXED);
+
     mesh_.reverseParameterDirection(dir_is_u);
     MESSAGE("Done reversing the mesh dir!");
 
@@ -3220,7 +3398,7 @@ double LRSplineSurface::endparam_v() const
 	// We must update the end parameters of the element.
 	if (dir_is_u)
 	  {
-	    double new_umin = mesh_.maxParam(XFIXED) - elem->umax();
+	    double new_umin = mesh_.minParam(XFIXED) + (mmax_u - elem->umax());
 	    // We must snap the updated knots to the knots in the mesh_.
 	    mesh_.knotIntervalFuzzy(XFIXED, new_umin, knot_tol_);
 
@@ -3232,7 +3410,7 @@ double LRSplineSurface::endparam_v() const
 	  }
 	else
 	  {
-	    double new_vmin = mesh_.maxParam(YFIXED) - elem->vmax();
+	    double new_vmin = mesh_.minParam(YFIXED) + (mmax_v - elem->vmax());
 	    // We must snap the updated knots to the knots in the mesh_.
 	    mesh_.knotIntervalFuzzy(YFIXED, new_vmin, knot_tol_);
 
@@ -3254,6 +3432,7 @@ double LRSplineSurface::endparam_v() const
 	++iter2;
       }
     std::swap(emap_, emap);
+    curr_element_ = NULL;
   }
 
   //===========================================================================

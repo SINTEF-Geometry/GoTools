@@ -47,6 +47,8 @@ using std::unique_ptr;
 
 namespace Go
 {
+
+  
 //==============================================================================
   bool BSplineUniUtils::identify_bsplineuni(const BSplineUniLR* bspline, 
 					    vector<unique_ptr<BSplineUniLR> >& bspline_vec,
@@ -54,56 +56,64 @@ namespace Go
 //==============================================================================
   {
     if (bspline_vec.size() == 0)
-      return false;
-
-    if (ix < 0 || ix >= (int)bspline_vec.size())
-      ix = (int)bspline_vec.size()/2;
-
-    int comp = (*bspline < *bspline_vec[ix]);    
-    if (comp == 0)
-      return true;
-
-    // Search nearby
-    if (ix > 0 && *bspline == *bspline_vec[ix-1])
-      {
-	--ix;
-	return true;
-      }
-    if (ix < (int)bspline_vec.size()-1 && *bspline == *bspline_vec[ix+1])
-      {
-	++ix;
-	return true;
-      }
-
-    // Search first 
-    if (*bspline == *bspline_vec[0])
       {
 	ix = 0;
-	return true;
+	return false;
       }
 
+    vector<int>::const_iterator start = bspline->kvec_const().begin();
+    vector<int>::const_iterator end = bspline->kvec_const().end();
+    return identify_bsplineuni(start, end, bspline_vec, ix);
+    // if (ix < 0 || ix >= (int)bspline_vec.size())
+    //   ix = (int)bspline_vec.size()/2;
 
-    // Midpoint search
-    int ix1 = (comp < 0) ? 0 : ix+1;
-    int ix2 = (comp < 0) ? ix-1 : (int)bspline_vec.size()-1;
-     while (ix2 > ix1 && (ix != ix1 || ix2-ix1>1))
-      {
-	ix = (ix1 + ix2)/2;
-	comp = (*bspline < *bspline_vec[ix]);
-	if (comp == 0)
-	  return true;
-	if (comp > 0)
-	  ix1 = ix;
-	if (comp < 0)
-	  ix2 = ix-1;
-      }
-    ix2 = std::min(std::max(ix2, 0), (int)bspline_vec.size()-1);
-    if (*bspline == *bspline_vec[ix2])
-      {
-	ix = ix2;
-	return true;
-      }
-    return false;
+    // int comp = (*bspline < *bspline_vec[ix]);    
+    // if (comp == 0)
+    //   return true;
+
+    // // Search nearby
+    // if (ix > 0 && *bspline == *bspline_vec[ix-1])
+    //   {
+    // 	--ix;
+    // 	return true;
+    //   }
+    // if (ix < (int)bspline_vec.size()-1 && *bspline == *bspline_vec[ix+1])
+    //   {
+    // 	++ix;
+    // 	return true;
+    //   }
+
+    // // Search first 
+    // if (*bspline == *bspline_vec[0])
+    //   {
+    // 	ix = 0;
+    // 	return true;
+    //   }
+
+
+    // // Midpoint search
+    // int ix1 = (comp < 0) ? 0 : ix+1;
+    // int ix2 = (comp < 0) ? ix-1 : (int)bspline_vec.size()-1;
+    //  while (ix2 > ix1 && (ix != ix1 || ix2-ix1>1))
+    //   {
+    // 	ix = (ix1 + ix2)/2;
+    // 	comp = (*bspline < *bspline_vec[ix]);
+    // 	if (comp == 0)
+    // 	  return true;
+    // 	if (comp > 0)
+    // 	  ix1 = ix;
+    // 	if (comp < 0)
+    // 	  ix2 = ix-1;
+    //   }
+    // ix2 = std::min(std::max(ix2, 0), (int)bspline_vec.size()-1);
+    // if (*bspline == *bspline_vec[ix2])
+    //   {
+    // 	ix = ix2;
+    // 	return true;
+    //   }
+    // else if (*bspline > *bspline_vec[ix2])
+    //   ix = ix2+1;
+    // return false;
   }
 
 //==============================================================================
@@ -114,7 +124,10 @@ namespace Go
 //==============================================================================
   {
     if (bspline_vec.size() == 0)
-      return false;
+      {
+	ix = 0;
+	return false;
+      }
 
     if (ix < 0 || ix >= (int)bspline_vec.size())
       ix = (int)bspline_vec.size()/2;
@@ -162,15 +175,20 @@ namespace Go
 	if (comp > 0)
 	  ix1 = ix;
 	if (comp < 0)
-	  ix2 = ix-1;
+	  ix2 = ix;
       }
     ix2 = std::min(std::max(ix2, 0), (int)bspline_vec.size()-1);
-    if (compare_seq(start, end, bspline_vec[ix2]->kvec_const().begin(),
-		    bspline_vec[ix2]->kvec_const().end()) == 0)
+    comp = compare_seq(start, end, bspline_vec[ix2]->kvec_const().begin(),
+		       bspline_vec[ix2]->kvec_const().end());
+    if (comp <= 0)
       {
 	ix = ix2;
-	return true;
+	return (comp == 0);
       }
+    else if (comp > 0)
+      ix = ix2+1;
+
+    
     return false;
   }
 
@@ -187,38 +205,44 @@ namespace Go
       }
     else
       {
-	int ix2;
+	int ix2 = ix;
 	int comp = 0;
-	for (ix2=std::min((int)bspline_vec.size()-1,ix+1); ix2>=0; --ix2)
-	  {
-	    comp = ((*bspline) < (*bspline_vec[ix2]));
-	    if (comp >= 0)
-	      {
-		ix = ix2+1;
-		break;
-	      }
-	  }
-	if (comp > 0)
-	  bspline_vec.insert(bspline_vec.begin()+ix, unique_ptr<BSplineUniLR>(bspline));
-	else if (ix2 < 0 && comp < 0)
-	  {
-	    ix = 0;
-	    bspline_vec.insert(bspline_vec.begin(), unique_ptr<BSplineUniLR>(bspline));
-	  }
-	else if (comp != 0)
-	  {
-	    for (ix2=ix; ix2<(int)bspline_vec.size(); ++ix2)
-	      {
-		comp = ((*bspline) < (*bspline_vec[ix2]));
-		if (comp >= 0)
-		  {
-		    ix = ix2+1;
-		    break;
-		  }
-		if (comp > 0)
-		  bspline_vec.insert(bspline_vec.begin()+ix, unique_ptr<BSplineUniLR>(bspline));
-	      }
-	  }
+	vector<int>::const_iterator start = bspline->kvec_const().begin();
+	vector<int>::const_iterator end = bspline->kvec_const().end();
+	bool found = identify_bsplineuni(start, end, bspline_vec, ix2);
+	if (!found)
+	  bspline_vec.insert(bspline_vec.begin()+ix2, unique_ptr<BSplineUniLR>(bspline));
+	ix = ix2;
+	// for (ix2=std::min((int)bspline_vec.size()-1,ix+1); ix2>=0; --ix2)
+	//   {
+	//     comp = ((*bspline) < (*bspline_vec[ix2]));
+	//     if (comp >= 0)
+	//       {
+	// 	ix = ix2+1;
+	// 	break;
+	//       }
+	//   }
+	// if (comp > 0)
+	//   bspline_vec.insert(bspline_vec.begin()+ix, unique_ptr<BSplineUniLR>(bspline));
+	// else if (ix2 < 0 && comp < 0)
+	//   {
+	//     ix = 0;
+	//     bspline_vec.insert(bspline_vec.begin(), unique_ptr<BSplineUniLR>(bspline));
+	//   }
+	// else if (comp != 0)
+	//   {
+	//     for (ix2=ix; ix2<(int)bspline_vec.size(); ++ix2)
+	//       {
+	// 	comp = ((*bspline) < (*bspline_vec[ix2]));
+	// 	if (comp >= 0)
+	// 	  {
+	// 	    ix = ix2+1;
+	// 	    break;
+	// 	  }
+	// 	if (comp > 0)
+	// 	  bspline_vec.insert(bspline_vec.begin()+ix, unique_ptr<BSplineUniLR>(bspline));
+	//       }
+	//   }
       }
   }
 

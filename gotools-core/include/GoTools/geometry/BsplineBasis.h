@@ -84,7 +84,7 @@ public:
 	  knots_(knotstart, knotstart + number + order),
 	  last_knot_interval_(order - 1)
     {
-	check();
+      check();
     }
 
     /// Constructor

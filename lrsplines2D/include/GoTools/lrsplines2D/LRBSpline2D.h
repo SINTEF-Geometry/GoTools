@@ -169,8 +169,8 @@ class LRBSpline2D : public Streamable
   /// the domain. The basis function itself has no knowledge of the
   /// underlying mesh, so this information has to be given explicitly
   /// using the 'u_at_end' and 'v_at_end' parameters.
-  /// Note that the the B-spline stores the rational parameter, but is not
-  /// responsible for involving it in computations. To compute the value
+  /// Note that this function returns the value in homogenous space for rationals.
+  /// Alternatively, compute the value
   /// of the B-spline times the coefficient in the rational case call
   /// evalBasisFunction and fetch the weight and the coefficient. See also
   /// point() and operator() in LRSplineSurface.
@@ -180,15 +180,22 @@ class LRBSpline2D : public Streamable
   { 
     if (rational_)
       {
-	MESSAGE("Rational case not expected!");
+	double bval = evalBasisFunction(u, v, u_deriv, v_deriv, u_at_end, v_at_end);
+	int dim = coef_times_gamma_.dimension();
+	Point pos(dim+1);
+	for (int ka=0; ka<dim; ++ka)
+	  pos[ka] = weight_*coef_times_gamma_[ka]*bval;
+	pos[dim] = weight_*bval;
+	return pos;
       }
+    else
+      {
+	Point geom_pos =
+	  evalBasisFunction(u, v, u_deriv, v_deriv, u_at_end, v_at_end) * 
+	  coefTimesGamma();
 
-
-    Point geom_pos =
-      evalBasisFunction(u, v, u_deriv, v_deriv, u_at_end, v_at_end) * 
-      coefTimesGamma();
-
-    return geom_pos;
+	return geom_pos;
+      }
       
   }
 
@@ -417,7 +424,7 @@ class LRBSpline2D : public Streamable
     nest_level_ = nest_level;
   }
   /// Get nesting level. Used in linear dependence check and projections
-  int getNestLevel()
+  int getNestLevel() const
   {
     return nest_level_;
   }

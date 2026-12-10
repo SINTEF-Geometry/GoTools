@@ -59,6 +59,9 @@
 
 namespace Go
 {
+  // Degree elevation needs access to private functionality in Mesh2D
+  class Mesh2D;
+  
   class CurveBoundedDomain;
 
   /// An LR B-spline surface is a piecewise polynomial or piecewise rational polynomial
@@ -200,7 +203,7 @@ namespace Go
   ///                   for the first parameter direction
   /// \param knotvals_v_start pointer to the array describing the knotvector
   ///                   for the second parameter direction
-  /// \param knot_tol   parameter used to detrmine equality of knots
+  /// \param knot_tol   parameter used to determine equality of knots
   template<typename KnotIterator>
   LRSplineSurface(int deg_u,
 	   int deg_v,
@@ -257,7 +260,7 @@ namespace Go
     /// Return the spline surface represented by this surface, if any
     /// The user may get the spline surface lying in the (refined)
     /// regular grid by calling the function expandToFullTensorProduct().
-    virtual SplineSurface* asSplineSurface(); 
+  virtual SplineSurface* asSplineSurface();
 
   // inherited from GeomObject
   virtual BoundingBox boundingBox() const;
@@ -837,6 +840,7 @@ namespace Go
   /// end up being higher than degree+1.
   void refine(Direction2D d, double fixed_val, double start, double end, int mult = 1, bool absolute=false);
 
+
   /// Same function as previous, but information about the refinement is passed along in a 'Refinement2D' structure
   /// (defined above).  The 'absolute' argument works as in the previous refine() method.
   /// A repeated call to this function should be preferred for a group of refinements
@@ -858,6 +862,9 @@ namespace Go
   void refineElement(int index);
   void refineElement(const std::vector<int> &indices);
 #endif
+
+  /// Global degree elevation
+  void raiseOrder(int raise_u, int raise_v);
   
   /// Set the coefficient of the LRBSpline2D pointed to by 'target' to 'value'.
   /// Conditions for calling this function are:

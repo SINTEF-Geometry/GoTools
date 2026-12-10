@@ -64,12 +64,13 @@ void SplineCurve::removeKnot(double tpar)
 
     int mt = 1; // left multiplicity of tpar
     // moving to last occurence of t_par
-    while (t_iter[1] == tpar) {
+    while (t_iter+1 != kend && t_iter[1] == tpar) {
 	++t_iter;
 	++mt;
     }
     int ti = (int)(t_iter - ki); // ti = index of t_iter
     int k = order();
+    int nm = numCoefs();
 
     int n = k - mt + 2; // size of matrix
 

@@ -87,6 +87,10 @@ int main(int argc, char *argv[])
 
   std::cout << "Point 3: " << pnt3 << std::endl;
   std::cout << "Point 4: " << pnt4 << std::endl;
+
+  std::ofstream of2("swappdir.g2");
+  surf2->writeStandardHeader(of2);
+  surf2->write(of2);
 }
 
   

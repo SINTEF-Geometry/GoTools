@@ -889,6 +889,7 @@ Point LRProjection::Polynomial2Coef(vector<double>& pol, int degree1, int degree
   return coef;
 }
 
+
 bool next_combination(std::vector<size_t>& indices, size_t m) {
     size_t n = indices.size();
     for (int i = static_cast<int>(n) - 1; i >= 0; --i) {
