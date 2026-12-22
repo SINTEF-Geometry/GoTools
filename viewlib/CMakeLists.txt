@@ -33,11 +33,33 @@ else()
       set(QTDIR "" CACHE PATH "Path to Qt (e.g. C:/Qt/Qt5.6.2/5.6/msvc2015_64/)")
       message(SEND_ERROR "QTDIR variable is missing but required. Set to QT install dir with the required lib dir.")
     endif()
+    # A QTDIR given to CMake (-DQTDIR=...) takes precedence over the environment
+    # variable. This allows one Qt per build folder (e.g. x64 and ARM64).
+    if(QTDIR)
+      set(_gotools_qtdir "${QTDIR}")
+    else()
+      set(_gotools_qtdir "$ENV{QTDIR}")
+    endif()
     # Prepend, do not overwrite: the vcpkg toolchain also uses CMAKE_PREFIX_PATH.
-    list(PREPEND CMAKE_PREFIX_PATH "$ENV{QTDIR}")
+    list(PREPEND CMAKE_PREFIX_PATH "${_gotools_qtdir}")
   endif()
   find_package(Qt5 REQUIRED COMPONENTS Core Widgets Gui OpenGL)
-  
+  # On Windows, make sure the Qt found is the one in QTDIR. Otherwise CMake may
+  # pick up another Qt (e.g. from PATH), possibly for another architecture,
+  # which gives unresolved Qt symbols when linking.
+  if(WIN32 AND _gotools_qtdir)
+    file(REAL_PATH "${_gotools_qtdir}" _gotools_qtdir_real)
+    file(REAL_PATH "${Qt5_DIR}" _gotools_qt5_dir_real)
+    string(TOLOWER "${_gotools_qtdir_real}" _gotools_qtdir_real)
+    string(TOLOWER "${_gotools_qt5_dir_real}" _gotools_qt5_dir_real)
+    string(FIND "${_gotools_qt5_dir_real}/" "${_gotools_qtdir_real}/" _gotools_pos)
+    if(NOT _gotools_pos EQUAL 0)
+      message(FATAL_ERROR "Qt5 was found in ${Qt5_DIR}, which is not in QTDIR=${_gotools_qtdir}. "
+        "Check that QTDIR exists and holds a Qt 5 build for this architecture, "
+        "then delete CMakeCache.txt (or the Qt5*_DIR entries) and configure again.")
+    endif()
+  endif()
+
   # Automatically handle moc, uic, and rcc files for Qt5
   set(CMAKE_AUTOMOC ON)
   set(CMAKE_AUTOUIC ON)
@@ -198,8 +220,23 @@ IF(WIN32)
     set(QT_DLLS QtWidgets4.dll QtGui4.dll QtCore4.dll QtOpenGL4.dll opengl32sw.dll)
     set(QT_DEBUG_DLLS QtWidgets4d.dll QtGui4d.dll QtCore4d.dll QtOpenGL4d.dll opengl32sw.dll)
   else()
-    set(QT_DLLS Qt5Widgets.dll Qt5Gui.dll Qt5Core.dll Qt5OpenGL.dll opengl32sw.dll)
-    set(QT_DEBUG_DLLS Qt5Widgetsd.dll Qt5Guid.dll Qt5Cored.dll Qt5OpenGLd.dll opengl32sw.dll)
+    # Take the dll's from the imported Qt targets, which works for both the
+    # Qt binary releases and Qt from vcpkg (debug dll's in debug/bin).
+    file(MAKE_DIRECTORY ${viewlib_BINARY_DIR}/app)
+    foreach(qt_module Core Gui Widgets OpenGL)
+      add_custom_command(TARGET viewlib POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory ${viewlib_BINARY_DIR}/app/$<CONFIG>
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:Qt5::${qt_module}> ${viewlib_BINARY_DIR}/app/$<CONFIG>/
+      )
+    endforeach()
+    # Software OpenGL fallback, only included in the Qt binary releases.
+    if(EXISTS "${_gotools_qtdir}/bin/opengl32sw.dll")
+      add_custom_command(TARGET viewlib POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${_gotools_qtdir}/bin/opengl32sw.dll" ${viewlib_BINARY_DIR}/app/$<CONFIG>/
+      )
+    endif()
+    set(QT_DLLS)
+    set(QT_DEBUG_DLLS)
   endif()
   # First the release dll's.
   file(MAKE_DIRECTORY ${viewlib_BINARY_DIR}\\app\\Release)
