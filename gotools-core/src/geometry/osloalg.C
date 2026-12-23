@@ -109,6 +109,7 @@ Go::SplineUtils::osloalg(int ij,int imy,int ik,int in,int *jpl,int *jfi,int *jla
   double tbeta,tbeta1;     /* Help variables.               */
   double td1,td2;          /* Help variables.               */
   const double *tu;              /* Pointer to the knot vector.   */
+  int in2 = in;
 
   std::vector<double> epvec(ik);
   double* ep = &epvec[0];
@@ -116,15 +117,20 @@ Go::SplineUtils::osloalg(int ij,int imy,int ik,int in,int *jpl,int *jfi,int *jla
   /* Correction of imy to be sure that the the old knot etau(imy)
      is not passing the new knot et(ij). */
   
-  kp=ij+1; kkv=ij+ik; in--;
-  while ((et[kp] == etau[imy]) && kp<kkv) {kp++; imy--;}
+  kp=ij+1;
+  kkv=ij+ik; 
+  in--;
+  while (kp<kkv && imy >= 0 && (et[kp] == etau[imy])) {
+    kp++;
+    imy--;
+  }
   
   
   /* Counting the old and the new knot and copying the new knots
      in the area between et(ij) and et(ij+ik) in the array ep. */
   
   for (kp=imy+1,kv=0,ij++; ij<kkv; ij++)
-    if (et[ij] == etau[kp]) kp++;
+    if (kp<std::min(ik+in2,kkv) && et[ij] == etau[kp]) kp++;
     else      ep[kv++] = et[ij];
   
   
@@ -190,7 +196,9 @@ Go::SplineUtils::osloalg(int ij,int imy,int ik,int in,int *jpl,int *jfi,int *jla
 	{
 	  et = etau + in;
 	  *(ah-1) = tbeta1+(*et-*ep)*(*ah)/(*et - *(tu+1));
-	} else  *(ah-1) = tbeta1;
+	}
+      else
+	*(ah-1) = tbeta1;
     }
   
   

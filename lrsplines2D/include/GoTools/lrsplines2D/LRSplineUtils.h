@@ -178,7 +178,7 @@ namespace Go
     bool support_equal(const LRBSpline2D* b1, const LRBSpline2D* b2);
 
     void split_univariate(std::vector<std::unique_ptr<BSplineUniLR> >& bsplines,
-			  int& last, int fixed_ix, int mult);
+			  int& last, int fixed_ix, int mult, bool absolute=false);
 
    void
       get_affected_bsplines(const std::vector<LRSplineSurface::Refinement2D>& refs, 
@@ -212,6 +212,7 @@ namespace Go
 
     std::vector<std::vector<double> > elementLineClouds(const LRSplineSurface& lr_spline_sf);
 
+    
     //==============================================================================
     struct support_compare
     //==============================================================================

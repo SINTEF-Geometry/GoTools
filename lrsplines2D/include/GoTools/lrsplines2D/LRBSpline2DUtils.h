@@ -99,12 +99,35 @@ namespace LRBSpline2DUtils
 // result through 'b1' and 'b2'.  The function never carries out more than one split, 
 // even when several splits are possible.
 // Memory must be handled on the outside of the function.
+void split_bspline(LRBSpline2D* b, const Mesh2D& mesh,
+		   int mult1, int mult2,
+		   std::vector<std::unique_ptr<BSplineUniLR> >& bspline_vec1,
+		   std::vector<std::unique_ptr<BSplineUniLR> >& bspline_vec2,
+		   std::vector<LRBSpline2D*>& bspl);
+  
 bool try_split_once(const LRBSpline2D& b, const Mesh2D& mesh, 
 		    int mult1, int mult2,
 		    std::vector<std::unique_ptr<BSplineUniLR> >& bspline_vec1,
 		    std::vector<std::unique_ptr<BSplineUniLR> >& bspline_vec2,
 		    LRBSpline2D*& b1, 
 		    LRBSpline2D*& b2);
+
+  /// Elevate degree of given B-spline
+  /// b - input B-spline
+  /// raise_u - to raise the degree in the first paameter direction
+  /// raise_v - to raise the degree in the second paameter direction
+  /// bspline_vec1 - univariate B-splines in the first parameter direction already
+  /// prepared for degree elevation
+  /// bspline_vec2 - univariate B-splines in the second parameter direction already
+  /// prepared for degree elevation
+  /// mesh - LR mesh prepared for degree elevation
+  /// elevated - resulting B-splines with higher polynomial degree
+  void elevatedBSplines(const LRBSpline2D& b, int raise_u, int raise_v,
+			std::vector<std::unique_ptr<BSplineUniLR> >& bspline_vec1,
+			std::vector<std::unique_ptr<BSplineUniLR> >& bspline_vec2,
+			const Mesh2D *mesh,
+			std::vector<LRBSpline2D*>& elevated);
+
 
 
 #if 0

@@ -42,6 +42,7 @@
 
 #include <iostream>
 #include <vector>
+#include <tuple>
 #include <algorithm>
 #include <assert.h>
 #include "GoTools/geometry/Streamable.h"
@@ -49,6 +50,7 @@
 #include "GoTools/lrsplines2D/MeshLR.h"
 #include "GoTools/lrsplines2D/Mesh2DIterator.h"
 #include "GoTools/lrsplines2D/IndexMesh2DIterator.h"
+//#include "GoTools/lrsplines2D/LRSplineSurface.h"
 
 namespace Go
 {
@@ -63,6 +65,8 @@ GPos() : ix(-1), mult(-1) {}
   int ix; 
   int mult;
 };  
+
+class LRSplineSurface;
 
   /// LR Mesh corresponding to an LR surface describing the box partition of the
   /// surface domain
@@ -95,6 +99,8 @@ public:
   Mesh2D(const std::vector<double>& xknots, const std::vector<double>& yknots,
 	 const std::vector<std::vector<int> >& mrvecx,
 	 const std::vector<std::vector<int> >& mrvecy);
+
+  Mesh2D(const Mesh2D& mesh);
   
    /// Read the mesh from a stream
   virtual void read(std::istream& is);        
@@ -171,16 +177,32 @@ public:
   /// Find the minimum multiplicity of any of the meshrectangles on a given row or column.
   /// \param d   determine whether to look at a row (YFIXED) or column (XFIXED)
   /// \param ix  index of the row/column to examine.
-  int minMultInLine(Direction2D d, int ix) const; 
+  int minMultInLine(Direction2D d, int ix) const;
+
+  /// The length of the maximum knot interval (zero multiplicity defined as a knot)
+  double maxKnotInterval(Direction2D d) const;
+
+  /// The length of the smalles knot interval (zero multiplicity defined as a knot)
+  double minKnotInterval(Direction2D d) const;
 
   /// Fetch index of knot interval and modify parameter value if it is
   /// very close to an existing knot (distance less than eps)
   int knotIntervalFuzzy(Direction2D d, double& par, double eps) const;
 
+  double closestKnotval(Direction2D d, double par) const;
+  
   // Fetch the index of a knot. The function returns -1 if no knot can be
   // found within an epsilon interval
   int getKnotIdx(Direction2D d, double& par, double eps) const;
 
+  /// For a given row (or column) find all consecutive segments of meshrectangles with multiplicities
+  /// greater than or equal to a 1. Each found segment is represented as an integer pair,
+  /// representing the start index of the first meshrectangle in the segment, the one-past-end index
+  /// of the last meshrectangle in the segment and the corresponding multiplicity.
+  /// \param d   determine whether to examine a row (YFIXED) or a column (XFIXED)
+  /// \param ix  index of row/column to examine
+  std::vector<std::tuple<int, int, int> > segments_mult(Direction2D d, int ix) const;
+  
   /// For a given row (or column) find all consecutive segments of meshrectangles with multiplicities
   /// greater than or equal to a given threshold. Each found segment is represented as an integer pair,
   /// representing the start index of the first meshrectangle in the segment and the one-past-end index
@@ -192,7 +214,7 @@ public:
   std::vector<std::pair<int, int> > segments(Direction2D dir, int ix, int threshold = 1) const;
   
   /// For a given row (or column) find all consecutive segments of meshrectangles with multiplicities
-  /// equal to zoer. Each found segment is represented as an integer pair,
+  /// equal to zero. Each found segment is represented as an integer pair,
   /// representing the start index of the first meshrectangle in the segment and the one-past-end index
   /// of the last meshrectangle in the segment.
   /// \param d  determine whether to examine a row (YFIXED) or a column (XFIXED)
@@ -255,6 +277,10 @@ public:
   /// \param end  the index to the one-past-end of the last consecutive meshrectangle along the line
   void incrementMult(Direction2D d, int ix, int start, int end, int mult);
 
+  /// Increase the multiplicity of all knot lines in a given parameter directions.
+  /// Used in degree elevevation
+  void increaseMultiplicity(Direction2D d, int raise);
+  
   /// Insert a line with X (or Y) fixed at 'kval', and with the
   /// indicated multiplicity.  NB, 'kval' should be different from
   /// any knot values already in the vector (otherwise it would not be
@@ -280,7 +306,7 @@ public:
   // Remove meshlines with zero multiplicity throughout.  Return value is number
   // of meshlines removed.
   int removeUnusedLines(Direction2D d); 
-  
+
  private:
 
   // --------------------
@@ -322,6 +348,8 @@ public:
   
   template<typename Iterator>
   static std::vector<int> compactify_ixvec_(Iterator kvec_start, Iterator kvec_end, std::vector<int>& m);
+
+
   
 }; // end class Mesh2D
 

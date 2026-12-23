@@ -958,132 +958,195 @@ void LRSplineUtils::iteratively_split2 (vector<LRBSpline2D*>& bsplines,
     int ki = 0;
     for (auto b = bsplines.begin(); b != bsplines.end(); ++b, ++ki) {
 
-      LRBSpline2D *b_split_1 = NULL;
-      LRBSpline2D *b_split_2 = NULL;
+      // LRBSpline2D *b_split_1 = NULL;
+      // LRBSpline2D *b_split_2 = NULL;
 
       // Fetch all elements
       vector<Element2D*> elements = (*b)->supportedElements();
+      vector<LRBSpline2D*> b_split;
+      LRBSpline2DUtils::split_bspline(*b, mesh, innermult1, innermult2,
+				      bspline_vec1, bspline_vec2, b_split);
+      if (b_split.size() > 1)
+	{
+	  // Remove bspline from element
+	  for (size_t kr=0; kr<elements.size(); ++kr)
+	    {
+	      elements[kr]->removeSupportFunction(*b);
+	    }
+	  
+	  // Remove bspline from bspline map
+	  LRSplineSurface::BSKey key = LRSplineSurface::generate_key(*(*b));
+	  auto it = bmap.find(key);
+	  if (it != bmap.end())
+	    {
+	      bmap.erase(it);
+	    }
+	  else
+	    {
+	      // Remove the bspline from the vector of bsplines to add
+	      for (size_t kr=0; kr<added_basis.size(); ++kr)
+		if (added_basis[kr].get() == (*b))
+		  {
+		    std::swap(added_basis[kr], added_basis[added_basis.size()-1]);
+		    added_basis.pop_back();
+		    break;
+		  }
+	    }
+	  
+	  // Add new bsplines to the bspline map
+	  for (size_t kj=0; kj<b_split.size(); ++kj)
+	    {
+	      // Until the elements are split, let the new bspline store all
+	      // elements from their origin in its support
+	      // Since the elements have not yet been split, the support is the same.
+	      if (support)
+		b_split[kj]->setSupport(elements);
 
-      if (LRBSpline2DUtils::try_split_once(*(*b), mesh, innermult1, innermult2,
-					   bspline_vec1, bspline_vec2, 
-					   b_split_1, b_split_2)) {
-     	// this function was splitted.  Throw it away, and keep the two splits
-	// @@@ VSK. Must also update bmap and set element pointers
-	// Remove bspline from element
-	for (size_t kr=0; kr<elements.size(); ++kr)
-	  {
-#ifdef DEBUG
-//	    std::cout << "DEBUG: ki = " << ki << ", kr = " << kr << ", deb_iter = " << deb_iter << std::endl;
-#endif
-	    elements[kr]->removeSupportFunction(*b);
-	  }
-
-	// Remove bspline from bspline map
-	LRSplineSurface::BSKey key = LRSplineSurface::generate_key(*(*b));
-	auto it = bmap.find(key);
-	if (it != bmap.end())
-	  {
-	    bmap.erase(it);
-	  }
-	else
-	  {
-	    // Remove the bspline from the vector of bsplines to add
-	    for (size_t kr=0; kr<added_basis.size(); ++kr)
-	      if (added_basis[kr].get() == (*b))
+	      if (insert_bfun_to_set(b_split[kj], bmap, domain, support)) 
 		{
-		  std::swap(added_basis[kr], added_basis[added_basis.size()-1]);
-		  added_basis.pop_back();
-		  break;
+		  // A new LRBspline is created, remember it
+		  added_basis.push_back(unique_ptr<LRBSpline2D>(b_split[kj]));
+		  if (support)
+		    {
+		      // Let the elements know about the new bsplines
+		      for (size_t kr=0; kr<elements.size(); ++kr)
+			if (b_split[kj]->overlaps(elements[kr]))
+			  elements[kr]->addSupportFunction(b_split[kj]);
+			else
+			  {
+			    b_split[kj]->removeSupport(elements[kr]);
+			    elements[kr]->removeSupportFunction(b_split[kj]);
+			  }
+		    }
 		}
-	  }
+	      else
+		{ // Memory management.
+		  delete b_split[kj];
+		}
 
-	// // Add new bsplines to the bspline map
-	// LRSplineSurface::BSKey key1 = LRSplineSurface::generate_key(*b_split_1);
-	// LRSplineSurface::BSKey key2 = LRSplineSurface::generate_key(*b_split_2);
-	// bmap[key1] = b_split_1;
-	// bmap[key2] = b_split_2;
+	    }
+	}
+      
+//       if (LRBSpline2DUtils::try_split_once(*(*b), mesh, innermult1, innermult2,
+// 					   bspline_vec1, bspline_vec2, 
+// 					   b_split_1, b_split_2)) {
+//      	// this function was splitted.  Throw it away, and keep the two splits
+// 	// @@@ VSK. Must also update bmap and set element pointers
+// 	// Remove bspline from element
+// 	for (size_t kr=0; kr<elements.size(); ++kr)
+// 	  {
+// #ifdef DEBUG
+// //	    std::cout << "DEBUG: ki = " << ki << ", kr = " << kr << ", deb_iter = " << deb_iter << std::endl;
+// #endif
+// 	    elements[kr]->removeSupportFunction(*b);
+// 	  }
 
-	// Until the elements are split, let the new bsplines store all
-	// elements from their origin in their support
-#if 0
-	LRSplineSurface::BSKey key1 = LRSplineSurface::generate_key(*b_split_1);
-	auto it1 = tmp_set.find(key1);
-	if (it1 != tmp_set.end())
-	  {
-	    MESSAGE("b_split_1 already present in tmp_set!");
-	  }
+// 	// Remove bspline from bspline map
+// 	LRSplineSurface::BSKey key = LRSplineSurface::generate_key(*(*b));
+// 	auto it = bmap.find(key);
+// 	if (it != bmap.end())
+// 	  {
+// 	    bmap.erase(it);
+// 	  }
+// 	else
+// 	  {
+// 	    // Remove the bspline from the vector of bsplines to add
+// 	    for (size_t kr=0; kr<added_basis.size(); ++kr)
+// 	      if (added_basis[kr].get() == (*b))
+// 		{
+// 		  std::swap(added_basis[kr], added_basis[added_basis.size()-1]);
+// 		  added_basis.pop_back();
+// 		  break;
+// 		}
+// 	  }
 
-	LRSplineSurface::BSKey key2 = LRSplineSurface::generate_key(*b_split_2);
-	auto it2 = tmp_set.find(key2);
-	if (it2 != tmp_set.end())
-	  {
-	    MESSAGE("b_split_2 already present in tmp_set!");
-	  }
-#endif
-	// LRSplineSurface::BSKey key2 = LRSplineSurface::generate_key(*b_split_1);
-	// auto iter = bsplines.size();
-	// Since the elements have not yet been split, the support is the same.
-	if (support)
-	  {
-	    b_split_1->setSupport(elements);
-	    b_split_2->setSupport(elements);
-	  }
+// 	// // Add new bsplines to the bspline map
+// 	// LRSplineSurface::BSKey key1 = LRSplineSurface::generate_key(*b_split_1);
+// 	// LRSplineSurface::BSKey key2 = LRSplineSurface::generate_key(*b_split_2);
+// 	// bmap[key1] = b_split_1;
+// 	// bmap[key2] = b_split_2;
 
-    	if (insert_bfun_to_set(b_split_1, bmap, domain, support)) // @@sbr deb_iter==0 && ki == 20. ref==4.
-	  {
-	    //std::cout << "deb_iter: " << deb_iter << ", ki" << ki << ", b_split_1: " << b_split_1 << std::endl;
-	    // A new LRBspline is created, remember it
-	    added_basis.push_back(unique_ptr<LRBSpline2D>(b_split_1));
-	    if (support)
-	      {
-		// Let the elements know about the new bsplines
-		for (size_t kr=0; kr<elements.size(); ++kr)
-		  if (b_split_1->overlaps(elements[kr]))
-		    elements[kr]->addSupportFunction(b_split_1);
-		  else
-		    {
-#if 0//ndef NDEBUG
-		      MESSAGE("No overlap!"); // @@sbr201212 This should not happen.
-#endif
-		      b_split_1->removeSupport(elements[kr]);
-		      elements[kr]->removeSupportFunction(b_split_1);
-		    }
-	      }
-	  }
-	else
-	  { // Memory management.
-	    delete b_split_1;
-	  }
+// 	// Until the elements are split, let the new bsplines store all
+// 	// elements from their origin in their support
+// #if 0
+// 	LRSplineSurface::BSKey key1 = LRSplineSurface::generate_key(*b_split_1);
+// 	auto it1 = tmp_set.find(key1);
+// 	if (it1 != tmp_set.end())
+// 	  {
+// 	    MESSAGE("b_split_1 already present in tmp_set!");
+// 	  }
 
-    	if (insert_bfun_to_set(b_split_2, bmap, domain, support))
-	  {
-	    //std::cout << "deb_iter: " << deb_iter << ", ki" << ki << ", b_split_2: " << b_split_2 << std::endl;
-	    // A new LRBspline is created, remember it
-	    added_basis.push_back(unique_ptr<LRBSpline2D>(b_split_2));
+// 	LRSplineSurface::BSKey key2 = LRSplineSurface::generate_key(*b_split_2);
+// 	auto it2 = tmp_set.find(key2);
+// 	if (it2 != tmp_set.end())
+// 	  {
+// 	    MESSAGE("b_split_2 already present in tmp_set!");
+// 	  }
+// #endif
+// 	// LRSplineSurface::BSKey key2 = LRSplineSurface::generate_key(*b_split_1);
+// 	// auto iter = bsplines.size();
+// 	// Since the elements have not yet been split, the support is the same.
+// 	if (support)
+// 	  {
+// 	    b_split_1->setSupport(elements);
+// 	    b_split_2->setSupport(elements);
+// 	  }
 
-	    if (support)
-	      {
-		// Let the elements know about the new bsplines
-		for (size_t kr=0; kr<elements.size(); ++kr)
-		  if (b_split_2->overlaps(elements[kr]))
-		    elements[kr]->addSupportFunction(b_split_2);
-		  else
-		    {
-#if 0//ndef NDEBUG
-		      MESSAGE("No overlap!"); // @@sbr201212 This should not happen.
-#endif
-		      b_split_2->removeSupport(elements[kr]);
-		      elements[kr]->removeSupportFunction(b_split_2);
-		    }
-	      }
-	  }
-	else
-	  { // Memory management.
-	    delete b_split_2;
-	  }
+//     	if (insert_bfun_to_set(b_split_1, bmap, domain, support)) // @@sbr deb_iter==0 && ki == 20. ref==4.
+// 	  {
+// 	    //std::cout << "deb_iter: " << deb_iter << ", ki" << ki << ", b_split_1: " << b_split_1 << std::endl;
+// 	    // A new LRBspline is created, remember it
+// 	    added_basis.push_back(unique_ptr<LRBSpline2D>(b_split_1));
+// 	    if (support)
+// 	      {
+// 		// Let the elements know about the new bsplines
+// 		for (size_t kr=0; kr<elements.size(); ++kr)
+// 		  if (b_split_1->overlaps(elements[kr]))
+// 		    elements[kr]->addSupportFunction(b_split_1);
+// 		  else
+// 		    {
+// #if 0//ndef NDEBUG
+// 		      MESSAGE("No overlap!"); // @@sbr201212 This should not happen.
+// #endif
+// 		      b_split_1->removeSupport(elements[kr]);
+// 		      elements[kr]->removeSupportFunction(b_split_1);
+// 		    }
+// 	      }
+// 	  }
+// 	else
+// 	  { // Memory management.
+// 	    delete b_split_1;
+// 	  }
 
-    	split_occurred = true;
-      } else {
+//     	if (insert_bfun_to_set(b_split_2, bmap, domain, support))
+// 	  {
+// 	    //std::cout << "deb_iter: " << deb_iter << ", ki" << ki << ", b_split_2: " << b_split_2 << std::endl;
+// 	    // A new LRBspline is created, remember it
+// 	    added_basis.push_back(unique_ptr<LRBSpline2D>(b_split_2));
+
+// 	    if (support)
+// 	      {
+// 		// Let the elements know about the new bsplines
+// 		for (size_t kr=0; kr<elements.size(); ++kr)
+// 		  if (b_split_2->overlaps(elements[kr]))
+// 		    elements[kr]->addSupportFunction(b_split_2);
+// 		  else
+// 		    {
+// #if 0//ndef NDEBUG
+// 		      MESSAGE("No overlap!"); // @@sbr201212 This should not happen.
+// #endif
+// 		      b_split_2->removeSupport(elements[kr]);
+// 		      elements[kr]->removeSupportFunction(b_split_2);
+// 		    }
+// 	      }
+// 	  }
+// 	else
+// 	  { // Memory management.
+// 	    delete b_split_2;
+// 	  }
+
+//     	split_occurred = true;
+      else {
      	// this function was not split.  Keep it.
      	bool was_inserted = insert_bfun_to_set(*b, bmap, domain, support);
 	if (!was_inserted)
@@ -1350,7 +1413,8 @@ bool LRSplineUtils::elementOK(const Element2D* elem, const Mesh2D& m)
 
 //==============================================================================
   void LRSplineUtils::split_univariate(vector<unique_ptr<BSplineUniLR> >& bsplines,
-				       int& last_ix, int fixed_ix, int mult)
+				       int& last_ix, int fixed_ix, int mult,
+				       bool absolute)
 //==============================================================================
 {
   vector<BSplineUniLR*> bsplit;
@@ -1364,7 +1428,7 @@ bool LRSplineUtils::elementOK(const Element2D* elem, const Mesh2D& m)
 	continue;  // New knot out of range
 
       std::vector<int>::iterator ix = std::find(vec.begin(), vec.end(), fixed_ix);
-      if (ix != vec.end())
+      if (ix != vec.end() && absolute)
 	{
 	  std::vector<int>::iterator ix2;
 	  int nm = 1;
@@ -2102,6 +2166,52 @@ LRSplineUtils::get_affected_bsplines(const vector<LRSplineSurface::Refinement2D>
   affected.insert(affected.end(), all_bsplines.begin(), all_bsplines.end());
 }
 
+
+
+#if 0
+//==============================================================================
+void LRSplineSurface::computeBasis (double param_u, double param_v, BasisPtsSf     & result, int iEl ) const
+//==============================================================================
+{
+  MESSAGE("LRSplineSurface::computeBasis() not implemented yet");
+}
+
+//==============================================================================
+void LRSplineSurface::computeBasis (double param_u, double param_v, BasisDerivsSf  & result, int iEl ) const
+//==============================================================================
+{
+  MESSAGE("LRSplineSurface::computeBasis() not implemented yet");
+}
+
+//==============================================================================
+void LRSplineSurface::computeBasis (double param_u, double param_v, BasisDerivsSf2 & result, int iEl ) const
+//==============================================================================
+{
+  MESSAGE("LRSplineSurface::computeBasis() not implemented yet");
+}
+
+//==============================================================================
+void LRSplineSurface::computeBasis(double param_u,
+				   double param_v,
+				   std::vector<std::vector<double> >& result,
+				   int derivs,
+				   int iEl) const
+//==============================================================================
+{
+  MESSAGE("LRSplineSurface::computeBasis() not implemented yet");
+}
+
+//==============================================================================
+int LRSplineSurface::getElementContaining(double u, double v) const
+//==============================================================================
+{
+  MESSAGE("LRSplineSurface::getElementContaining() not implemented yet");
+
+  return -1;
+}
+#endif
+
+ 
 
 }; // end namespace Go
 

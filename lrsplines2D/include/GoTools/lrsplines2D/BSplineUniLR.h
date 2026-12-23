@@ -181,7 +181,60 @@ class BSplineUniLR : public Streamable
       knots[ki] = mesh_->kval(pardir_, kvec_[ki]);
     return knots;
   }
+
+  /// Knot values without multiplicity
+  std::vector<double> getUniqueKnots() const
+  {
+    std::vector<double> knots;
+    for (int ki=0; ki<(int)kvec_.size(); ++ki)
+      if (ki==0 || kvec_[ki] > kvec_[ki-1])
+	knots.push_back(mesh_->kval(pardir_, kvec_[ki]));
+    return knots;
+  }
+
+  /// Knots with prescribed multiplicity
+  std::vector<double> getMultipleKnots(int mult) const
+  {
+    std::vector<double> knots;
+    for (int ki=0; ki<(int)kvec_.size(); ++ki)
+      {
+	if (ki==0 || kvec_[ki] > kvec_[ki-1])
+	  {
+	    for (int kj=0; kj<mult; ++kj)
+	      knots.push_back(mesh_->kval(pardir_, kvec_[ki]));
+	  }
+      }
+    return knots;
+  }
+
+  /// Knots with multiplicity increased with raise
+  std::vector<double> getElevatedKnots(int raise) const
+  {
+    std::vector<double> knots;
+    for (int ki=0; ki<(int)kvec_.size(); ++ki)
+      {
+	double kval = mesh_->kval(pardir_, kvec_[ki]);
+	if (ki==0 || kvec_[ki] > kvec_[ki-1])
+	  {
+	    for (int kj=0; kj<raise; ++kj)
+	      knots.push_back(kval);
+	  }
+	knots.push_back(kval);
+      }
+    return knots;
+  }
   
+  /// Number of non-degenerate knot intervals
+  int numElements()
+  {
+    int num = 0;
+    for (size_t ki=1; ki<kvec_.size(); ++ki)
+      if (kvec_[ki] > kvec_[ki-1])
+	num++;
+
+    return num;
+  }
+ 
   /// Count multiplicity in the end of the B-spline
   int endmult(bool atstart) const;
 
@@ -231,6 +284,13 @@ class BSplineUniLR : public Streamable
   /// Reverse parameter direction of B-spline. Called by LR B-spline surface or volume
   void reverseParameterDirection();
 
+  /// Increase degree. NB! Not to be used independently. 
+  void elevatedBsplines(int raise, const MeshLR* mesh,
+			std::vector<BSplineUniLR*>& elevated);
+
+  std::vector<double> getBezierExtractVal();
+
+  
   // -----------------
   // --- OPERATORS ---
   // -----------------

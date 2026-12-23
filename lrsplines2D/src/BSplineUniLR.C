@@ -41,6 +41,7 @@
 // #include "GoTools/utils/checks.h"
 // #include "GoTools/utils/StreamUtils.h"
 #include "GoTools/geometry/BsplineBasis.h"
+#include "GoTools/geometry/SplineUtils.h"
 #include <math.h>
 
 //#define DEBUG
@@ -172,6 +173,10 @@ double dB(int deg, double t, const int* knot_ix, const double* kvals, bool at_en
   //static double thread_local tmp[MAX_DEGREE+2];
   double tmp[MAX_DEGREE+8]; // Assumes maximum number of derivatives equal to 3
 
+  // Initialze to zero
+  for (int ka=0; ka<=nder; ++ka)
+    der[ka] = 0.0;
+  
   // Adjust derivative if too large
   nder = min(nder, deg);
 
@@ -466,6 +471,59 @@ double BSplineUniLR::evalBasisFunc(double par) const
     }
 
   std::reverse(iter_beg, iter_end);
+}
+
+//==============================================================================
+void BSplineUniLR::elevatedBsplines(int raise, const MeshLR* mesh,
+				    vector<BSplineUniLR*>& elevated)
+//==============================================================================
+{
+  size_t num_knots = kvec_.size() + raise;
+  int deg = (int)num_knots - 2;
+  vector<int> kvec2;
+  int prev = kvec_[0];
+  for (size_t ki=0; ki<kvec_.size(); ++ki)
+    {
+      if (kvec_[ki] > prev)
+	{
+	  for (int ka=0; ka<raise;  ++ka)
+	    kvec2.push_back(prev);
+	}
+      kvec2.push_back(kvec_[ki]);
+      prev = kvec_[ki];
+    }
+  for (int ka=0; ka<raise;  ++ka)
+    kvec2.push_back(prev);
+
+  for (size_t ki=0; ki+num_knots<=kvec2.size(); ++ki)
+    elevated.push_back(new BSplineUniLR(pardir_, deg, &kvec2[ki], mesh));
+}
+
+//==============================================================================
+vector<double>  BSplineUniLR::getBezierExtractVal()
+//==============================================================================
+{
+  int order = degree() + 1;
+  vector<double> knots = getKnots();
+  vector<double> knots2 = getMultipleKnots(order);
+  int kn2 = (int)knots2.size() - order;
+  vector<double> bvec(kn2, 0.0);
+
+  int ka, kmy=0, kpl, kfi, kla, kn1, kch, knum=0;
+  for (ka=0, kmy=0; ka<kn2; ++ka)
+    {
+      while (knots[kmy+1] <= knots2[ka])
+	++kmy;
+	  
+      vector<double> salfa(2*order, 0.0);
+      //std::cout << "ka= " << ka << ", kmy= " << kmy << std::endl;
+      SplineUtils::osloalg(ka, kmy, order, 1, &kpl, &kfi, &kla, 
+			   &knots2[0], &knots[0], &salfa[0]);
+      if (kfi == kla)
+	bvec[ka] = salfa[kfi+kpl];
+    }
+
+  return bvec;
 }
 
 }
